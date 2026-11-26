@@ -1,0 +1,8 @@
+{
+  "name": "Folio — Academic Study Material Hub",
+  "description": "A clean, distraction-free platform for students to browse, search, preview, listen to, bookmark, and share academic study materials with Firebase sync, Google Keep notes, and a Gemini Study Tutor.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

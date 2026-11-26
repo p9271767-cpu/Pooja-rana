@@ -1,0 +1,329 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private authenticated student profile stored under /users/{userId}.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Authentication UID matching the document ID."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Public display name for the student."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 254,
+          "description": "Private email address restricted to owner reads."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when profile was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when profile was last updated."
+        }
+      },
+      "required": ["uid", "displayName", "email", "createdAt", "updatedAt"]
+    },
+    "StudyMaterial": {
+      "title": "StudyMaterial",
+      "description": "Shared academic study material uploaded by a student.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 140,
+          "description": "Resource title."
+        },
+        "courseCode": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 24,
+          "pattern": "^[A-Za-z0-9\\-\\s]+$",
+          "description": "Academic course identifier such as CS-204."
+        },
+        "subject": {
+          "type": "string",
+          "enum": ["Computer Science", "Mathematics", "Physics", "Economics", "Literature"],
+          "description": "Academic department or subject."
+        },
+        "resourceType": {
+          "type": "string",
+          "enum": ["Lecture Notes", "Past Papers", "Cheat Sheets", "Slides"],
+          "description": "Category of study material."
+        },
+        "difficulty": {
+          "type": "string",
+          "enum": ["Introductory", "Intermediate", "Advanced"],
+          "description": "Course difficulty level."
+        },
+        "fileType": {
+          "type": "string",
+          "enum": ["PDF", "DOCX", "PPTX", "TXT", "IMG"],
+          "description": "File format of the shared resource."
+        },
+        "description": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 600,
+          "description": "Concise summary of the study material."
+        },
+        "previewContent": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 8000,
+          "description": "Structured preview excerpt rendered inside the interactive viewer and read aloud via TTS."
+        },
+        "tags": {
+          "type": "array",
+          "description": "Up to 8 short topical tags (each 1-32 chars)."
+        },
+        "uploaderUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase UID of the student who shared the resource."
+        },
+        "uploaderName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Display name of the uploader."
+        },
+        "fileName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160,
+          "description": "Original or generated document filename."
+        },
+        "fileSize": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "description": "Human-readable file size."
+        },
+        "downloads": {
+          "type": "integer",
+          "description": "Total download count."
+        },
+        "upvotes": {
+          "type": "integer",
+          "description": "Total community upvote count."
+        },
+        "visibility": {
+          "type": "string",
+          "enum": ["public", "private"],
+          "description": "Visibility scope of the shared study material."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of upload."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of latest update."
+        }
+      },
+      "required": [
+        "title",
+        "courseCode",
+        "subject",
+        "resourceType",
+        "difficulty",
+        "fileType",
+        "description",
+        "previewContent",
+        "tags",
+        "uploaderUid",
+        "uploaderName",
+        "fileName",
+        "fileSize",
+        "downloads",
+        "upvotes",
+        "visibility",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Bookmark": {
+      "title": "Bookmark",
+      "description": "Saved library bookmark referencing a study material.",
+      "type": "object",
+      "properties": {
+        "materialId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Identifier of the bookmarked study material."
+        },
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Owner Firebase UID."
+        },
+        "savedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when bookmarked."
+        }
+      },
+      "required": ["materialId", "userId", "savedAt"]
+    },
+    "StudyNote": {
+      "title": "StudyNote",
+      "description": "Personal study note synced with Firestore and optionally exported to Google Keep.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140,
+          "description": "Note heading."
+        },
+        "body": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4000,
+          "description": "Plain-text study note content."
+        },
+        "courseCode": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 24,
+          "description": "Optional associated course code."
+        },
+        "materialId": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 128,
+          "description": "Optional linked study material ID."
+        },
+        "syncedToKeep": {
+          "type": "boolean",
+          "description": "Whether the note has been pushed to Google Keep."
+        },
+        "keepNoteName": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 256,
+          "description": "Optional Google Keep API resource name (notes/...)."
+        },
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Owner Firebase UID."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when updated."
+        }
+      },
+      "required": [
+        "title",
+        "body",
+        "courseCode",
+        "materialId",
+        "syncedToKeep",
+        "keepNoteName",
+        "userId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ChatSession": {
+      "title": "ChatSession",
+      "description": "Persistent multi-turn Gemini Study Tutor conversation thread.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Session display title."
+        },
+        "model": {
+          "type": "string",
+          "enum": ["gemini-3.1-flash-lite", "gemini-4-hydrogen"],
+          "description": "Selected Gemini model."
+        },
+        "persona": {
+          "type": "string",
+          "enum": ["socratic", "exam_coach", "simplifier", "proof_reviewer"],
+          "description": "Tutor system instruction persona."
+        },
+        "messages": {
+          "type": "array",
+          "description": "Up to 40 conversation messages."
+        },
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Owner Firebase UID."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when started."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of latest turn."
+        }
+      },
+      "required": ["title", "model", "persona", "messages", "userId", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner-isolated student profiles containing private email PII."
+    },
+    "/materials/{materialId}": {
+      "schema": { "$ref": "#/entities/StudyMaterial" },
+      "description": "Shared public and private academic study materials."
+    },
+    "/users/{userId}/bookmarks/{materialId}": {
+      "schema": { "$ref": "#/entities/Bookmark" },
+      "description": "Owner-isolated saved study material bookmarks."
+    },
+    "/users/{userId}/notes/{noteId}": {
+      "schema": { "$ref": "#/entities/StudyNote" },
+      "description": "Owner-isolated personal study notes and Google Keep sync links."
+    },
+    "/users/{userId}/chatSessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/ChatSession" },
+      "description": "Owner-isolated multi-turn Gemini Study Tutor sessions."
+    }
+  }
+}

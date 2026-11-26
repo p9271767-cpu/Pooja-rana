@@ -1,0 +1,351 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net: Default-Deny Catch-All
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // =========================================================================
+    // Primitive Security Helpers
+    // =========================================================================
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function userProfileExists(userId) {
+      return exists(/databases/$(database)/documents/users/$(userId));
+    }
+
+    // =========================================================================
+    // Validation Blueprints (Anti-Update-Gap)
+    // =========================================================================
+
+    function isValidUserProfile(data, userId) {
+      return data.uid is string
+        && data.uid == userId
+        && data.uid == request.auth.uid
+        && isValidId(data.uid)
+        && data.displayName is string
+        && data.displayName.size() >= 1
+        && data.displayName.size() <= 100
+        && data.email is string
+        && data.email.size() >= 3
+        && data.email.size() <= 254
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMaterial(data) {
+      return data.title is string
+        && data.title.size() >= 3
+        && data.title.size() <= 140
+        && data.courseCode is string
+        && data.courseCode.size() >= 2
+        && data.courseCode.size() <= 24
+        && data.courseCode.matches('^[A-Za-z0-9\\-\\s]+$')
+        && data.subject is string
+        && data.subject in ['Computer Science', 'Mathematics', 'Physics', 'Economics', 'Literature']
+        && data.resourceType is string
+        && data.resourceType in ['Lecture Notes', 'Past Papers', 'Cheat Sheets', 'Slides']
+        && data.difficulty is string
+        && data.difficulty in ['Introductory', 'Intermediate', 'Advanced']
+        && data.fileType is string
+        && data.fileType in ['PDF', 'DOCX', 'PPTX', 'TXT', 'IMG']
+        && data.description is string
+        && data.description.size() >= 10
+        && data.description.size() <= 600
+        && data.previewContent is string
+        && data.previewContent.size() >= 10
+        && data.previewContent.size() <= 8000
+        && data.tags is list
+        && data.tags.size() <= 8
+        && (data.tags.size() == 0 || (data.tags[0] is string && data.tags[0].size() >= 1 && data.tags[0].size() <= 32))
+        && data.uploaderUid is string
+        && isValidId(data.uploaderUid)
+        && data.uploaderName is string
+        && data.uploaderName.size() >= 1
+        && data.uploaderName.size() <= 80
+        && data.fileName is string
+        && data.fileName.size() >= 1
+        && data.fileName.size() <= 160
+        && data.fileSize is string
+        && data.fileSize.size() >= 1
+        && data.fileSize.size() <= 32
+        && data.downloads is int
+        && data.downloads >= 0
+        && data.downloads <= 1000000
+        && data.upvotes is int
+        && data.upvotes >= 0
+        && data.upvotes <= 1000000
+        && data.visibility is string
+        && data.visibility in ['public', 'private']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBookmark(data, userId, materialId) {
+      return data.materialId is string
+        && data.materialId == materialId
+        && isValidId(data.materialId)
+        && data.userId is string
+        && data.userId == userId
+        && data.userId == request.auth.uid
+        && isValidId(data.userId)
+        && data.savedAt is timestamp;
+    }
+
+    function isValidStudyNote(data, userId) {
+      return data.title is string
+        && data.title.size() >= 1
+        && data.title.size() <= 140
+        && data.body is string
+        && data.body.size() >= 1
+        && data.body.size() <= 4000
+        && data.courseCode is string
+        && data.courseCode.size() <= 24
+        && data.materialId is string
+        && data.materialId.size() <= 128
+        && data.syncedToKeep is bool
+        && data.keepNoteName is string
+        && data.keepNoteName.size() <= 256
+        && data.userId is string
+        && data.userId == userId
+        && data.userId == request.auth.uid
+        && isValidId(data.userId)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidChatSession(data, userId) {
+      return data.title is string
+        && data.title.size() >= 1
+        && data.title.size() <= 120
+        && data.model is string
+        && data.model in ['gemini-3.1-flash-lite', 'gemini-4-hydrogen']
+        && data.persona is string
+        && data.persona in ['socratic', 'exam_coach', 'simplifier', 'proof_reviewer']
+        && data.messages is list
+        && data.messages.size() <= 40
+        && (data.messages.size() == 0 || data.messages[0] is map)
+        && data.userId is string
+        && data.userId == userId
+        && data.userId == request.auth.uid
+        && isValidId(data.userId)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // =========================================================================
+    // Collection: /users/{userId} (PII Isolated — Strictly Owner Only)
+    // =========================================================================
+
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isVerified()
+        && isValidId(userId)
+        && isOwner(userId)
+        && incoming().keys().hasAll(['uid', 'displayName', 'email', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['uid', 'displayName', 'email', 'createdAt', 'updatedAt'])
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerified()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'updatedAt']);
+
+      allow delete: if isVerified() && isValidId(userId) && isOwner(userId);
+
+      // Subcollection: /users/{userId}/bookmarks/{materialId}
+      match /bookmarks/{materialId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(materialId);
+        allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
+
+        allow create: if isVerified()
+          && isValidId(userId)
+          && isValidId(materialId)
+          && isOwner(userId)
+          && incoming().keys().hasAll(['materialId', 'userId', 'savedAt'])
+          && incoming().keys().hasOnly(['materialId', 'userId', 'savedAt'])
+          && isValidBookmark(incoming(), userId, materialId)
+          && incoming().savedAt == request.time
+          && userProfileExists(userId);
+
+        allow update: if false;
+
+        allow delete: if isVerified() && isValidId(userId) && isValidId(materialId) && isOwner(userId);
+      }
+
+      // Subcollection: /users/{userId}/notes/{noteId}
+      match /notes/{noteId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(noteId);
+        allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
+
+        allow create: if isVerified()
+          && isValidId(userId)
+          && isValidId(noteId)
+          && isOwner(userId)
+          && incoming().keys().hasAll([
+            'title', 'body', 'courseCode', 'materialId',
+            'syncedToKeep', 'keepNoteName', 'userId', 'createdAt', 'updatedAt'
+          ])
+          && incoming().keys().hasOnly([
+            'title', 'body', 'courseCode', 'materialId',
+            'syncedToKeep', 'keepNoteName', 'userId', 'createdAt', 'updatedAt'
+          ])
+          && isValidStudyNote(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && userProfileExists(userId);
+
+        allow update: if isVerified()
+          && isValidId(userId)
+          && isValidId(noteId)
+          && isOwner(userId)
+          && isValidStudyNote(incoming(), userId)
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'body', 'courseCode', 'materialId',
+            'syncedToKeep', 'keepNoteName', 'updatedAt'
+          ])
+          && userProfileExists(userId);
+
+        allow delete: if isVerified() && isValidId(userId) && isValidId(noteId) && isOwner(userId);
+      }
+
+      // Subcollection: /users/{userId}/chatSessions/{sessionId}
+      match /chatSessions/{sessionId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(sessionId);
+        allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
+
+        allow create: if isVerified()
+          && isValidId(userId)
+          && isValidId(sessionId)
+          && isOwner(userId)
+          && incoming().keys().hasAll(['title', 'model', 'persona', 'messages', 'userId', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['title', 'model', 'persona', 'messages', 'userId', 'createdAt', 'updatedAt'])
+          && isValidChatSession(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && userProfileExists(userId);
+
+        allow update: if isVerified()
+          && isValidId(userId)
+          && isValidId(sessionId)
+          && isOwner(userId)
+          && isValidChatSession(incoming(), userId)
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'model', 'persona', 'messages', 'updatedAt'])
+          && userProfileExists(userId);
+
+        allow delete: if isVerified() && isValidId(userId) && isValidId(sessionId) && isOwner(userId);
+      }
+    }
+
+    // =========================================================================
+    // Collection: /materials/{materialId} (Shared Academic Resources)
+    // =========================================================================
+
+    match /materials/{materialId} {
+      allow get: if isValidId(materialId)
+        && (resource.data.visibility == 'public'
+          || (isSignedIn() && resource.data.uploaderUid == request.auth.uid));
+
+      allow list: if resource.data.visibility == 'public'
+        || (isSignedIn() && resource.data.uploaderUid == request.auth.uid);
+
+      allow create: if isVerified()
+        && isValidId(materialId)
+        && incoming().keys().hasAll([
+          'title', 'courseCode', 'subject', 'resourceType', 'difficulty',
+          'fileType', 'description', 'previewContent', 'tags',
+          'uploaderUid', 'uploaderName', 'fileName', 'fileSize',
+          'downloads', 'upvotes', 'visibility', 'createdAt', 'updatedAt'
+        ])
+        && incoming().keys().hasOnly([
+          'title', 'courseCode', 'subject', 'resourceType', 'difficulty',
+          'fileType', 'description', 'previewContent', 'tags',
+          'uploaderUid', 'uploaderName', 'fileName', 'fileSize',
+          'downloads', 'upvotes', 'visibility', 'createdAt', 'updatedAt'
+        ])
+        && isValidMaterial(incoming())
+        && incoming().uploaderUid == request.auth.uid
+        && incoming().downloads == 0
+        && incoming().upvotes == 0
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && userProfileExists(request.auth.uid);
+
+      allow update: if isVerified()
+        && isValidId(materialId)
+        && isValidMaterial(incoming())
+        && incoming().uploaderUid == existing().uploaderUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action 1: Owner edits metadata
+          (
+            existing().uploaderUid == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'courseCode', 'subject', 'resourceType', 'difficulty',
+              'description', 'previewContent', 'tags', 'visibility', 'updatedAt'
+            ])
+          )
+          // Action 2: Verified student increments download count by 1
+          || (
+            existing().visibility == 'public'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['downloads', 'updatedAt'])
+            && incoming().downloads == existing().downloads + 1
+          )
+          // Action 3: Verified student toggles upvote by +1 or -1
+          || (
+            existing().visibility == 'public'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['upvotes', 'updatedAt'])
+            && (
+              incoming().upvotes == existing().upvotes + 1
+              || (existing().upvotes > 0 && incoming().upvotes == existing().upvotes - 1)
+            )
+          )
+        );
+
+      allow delete: if isVerified()
+        && isValidId(materialId)
+        && existing().uploaderUid == request.auth.uid;
+    }
+  }
+}
